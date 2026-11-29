@@ -2,11 +2,13 @@
 
 import sqlite3
 import time
+import logging
 import urllib.error
 import urllib.request
-
+from pathlib import Path
+from .. import config
 from google.transit import gtfs_realtime_pb2
-
+from contextlib import closing
 
 RealtimeRow = tuple[
     int,
@@ -30,7 +32,10 @@ def init_db(db_name: str = "ztp_krakow.db") -> None:
     Args:
         db_name: Path to the SQLite database file.
     """
-    conn = sqlite3.connect(db_name)
+
+    config.DATABASE_DIR.mkdir(parents=True, exist_ok=True)
+    db = str(Path(config.DATABASE_DIR) / db_name)
+    conn = sqlite3.connect(db)
     conn.execute("PRAGMA journal_mode=WAL;")
     cursor = conn.cursor()
 
@@ -104,13 +109,16 @@ def _parse_trip_updates(
                     delay_map[trip_id] = (arrival_delay, departure_delay)
     except Exception as error:
         # Delays are optional; errors do not stop vehicle parsing.
-        print(
-            "Błąd rozkodowywania TripUpdates "
-            f"(ignoruję opóźnienia w tej pętli): {error}"
+        logging.error(
+            "Error decoding TripUpdates "
+            "(ignoring delays in this iteration): %s",
+            error,
         )
 
     return delay_map
 
+
+LAST_TIMESTAMP = None
 
 def parse_ztp_pb(
     vp_bytes: bytes,
@@ -129,6 +137,7 @@ def parse_ztp_pb(
     Returns:
         Rows ready to insert into the ``realtime_positions`` table.
     """
+    global LAST_TIMESTAMP
     extracted_rows: list[RealtimeRow] = []
 
     # Parse VehiclePositions.
@@ -136,14 +145,21 @@ def parse_ztp_pb(
     try:
         vp_feed.ParseFromString(vp_bytes)
     except Exception as error:
-        print(f"Błąd rozkodowywania pliku VehiclePositions: {error}")
+        logging.error("Error decoding the VehiclePositions file: %s", error)
         return []
 
     if not vp_feed.HasField("header"):
-        print("Pobrany plik nie ma nagłówka (header). Ignoruję.")
+        logging.warning("Downloaded file has no header. Ignoring.")
         return []
 
     feed_timestamp = vp_feed.header.timestamp
+    if feed_timestamp == LAST_TIMESTAMP:
+        logging.info(
+            "Server data did not change (timestamp: %s). Skipping.",
+            feed_timestamp,
+        )
+        return []
+    LAST_TIMESTAMP = feed_timestamp
 
     # TripUpdates are optional; parsing errors leave delays empty or partial.
     delay_map = _parse_trip_updates(tu_bytes) if tu_bytes else {}
@@ -191,8 +207,7 @@ def save_to_db(
     if not rows:
         return
 
-    conn = sqlite3.connect(db_name)
-    cursor = conn.cursor()
+    db = str(Path(config.DATABASE_DIR) / db_name)
     query = """
         INSERT INTO realtime_positions (
             feed_timestamp,
@@ -210,9 +225,10 @@ def save_to_db(
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """
-    cursor.executemany(query, rows)
-    conn.commit()
-    conn.close()
+
+    with closing(sqlite3.connect(db, timeout=20.0)) as conn:
+        with conn:
+            conn.executemany(query, rows)
 
 
 def get_data_from_url(
@@ -243,21 +259,24 @@ def check_data_correctness(vehicle_positions_data: bytes) -> bool:
         Whether the response passes the basic size and format checks.
     """
     if len(vehicle_positions_data) < 100:
-        print(
-            f"[{time.strftime('%H:%M:%S')}] Serwer zwrócił pusty plik "
-            f"({len(vehicle_positions_data)} bajtów)! "
-            "Prawdopodobnie blokada anty-spamowa. "
-            "Czekam do następnej pętli."
+        logging.warning(
+            "[%s] The server returned an empty file "
+            "(%d bytes). "
+            "This may be an anti-spam block. "
+            "Waiting for the next iteration.",
+            time.strftime("%H:%M:%S"),
+            len(vehicle_positions_data),
         )
         return False
     if (
         vehicle_positions_data.startswith(b"<")
         or vehicle_positions_data.startswith(b"{")
     ):
-        print(
-            f"[{time.strftime('%H:%M:%S')}] "
-            "Serwer zwrócił tekst HTML/JSON zamiast danych binarnych. "
-            "Czekam."
+        logging.warning(
+            "[%s] "
+            "The server returned HTML/JSON text instead of binary data. "
+            "Waiting.",
+            time.strftime("%H:%M:%S"),
         )
         return False
     return True
@@ -271,10 +290,11 @@ if __name__ == "__main__":
     INTERVAL = 30
 
     init_db()
+    logging.basicConfig(level=logging.INFO)
 
-    print(
-        "Rozpoczynam zbieranie danych dla AUTOBUSÓW "
-        "(Ctrl+C aby zatrzymać)..."
+    logging.info(
+        "Starting to collect BUS data "
+        "(press Ctrl+C to stop)..."
     )
 
     while True:
@@ -301,21 +321,24 @@ if __name__ == "__main__":
                     vehicle_type="A",
                 )
                 save_to_db(bus_rows)
-                print(
-                    f"[{time.strftime('%H:%M:%S')}] POBRANO: "
-                    f"{len(vehicle_positions_data)} bajtów. "
-                    f"Zapisano {len(bus_rows)} rekordów."
+                logging.info(
+                    "[%s] DOWNLOADED: %d bytes. Saved %d records.",
+                    time.strftime("%H:%M:%S"),
+                    len(vehicle_positions_data),
+                    len(bus_rows),
                 )
 
         except urllib.error.URLError as error:
-            print(
-                f"[{time.strftime('%H:%M:%S')}] "
-                f"Problem z siecią/Timeout: {error}"
+            logging.warning(
+                "[%s] Network or timeout problem: %s",
+                time.strftime("%H:%M:%S"),
+                error,
             )
         except Exception as error:
-            print(
-                f"[{time.strftime('%H:%M:%S')}] "
-                f"Inny błąd pobierania: {error}"
+            logging.exception(
+                "[%s] Unexpected download error: %s",
+                time.strftime("%H:%M:%S"),
+                error,
             )
 
         time.sleep(INTERVAL)

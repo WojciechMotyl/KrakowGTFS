@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import logging
 from typing import Optional
 
 @dataclass
@@ -9,7 +10,7 @@ class Route:
     route_type: str
 
     def print_info(self):
-        print(f"Route ID: {self.route_id}")
-        print(f"Route Short Name: {self.route_short_name}")
-        print(f"Route Long Name: {self.route_long_name}")
-        print(f"Route Type: {self.route_type}")
+        logging.info("Route ID: %s", self.route_id)
+        logging.info("Route Short Name: %s", self.route_short_name)
+        logging.info("Route Long Name: %s", self.route_long_name)
+        logging.info("Route Type: %s", self.route_type)

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import logging
 from typing import Optional
 
 @dataclass
@@ -24,7 +25,7 @@ class Stop:
             self.stop_longitude = None
 
     def print_info(self):
-        print(f"Stop ID: {self.stop_id}")
-        print(f"Stop Name: {self.stop_name}")
-        print(f"Stop Latitude: {self.stop_latitude}")
-        print(f"Stop Longitude: {self.stop_longitude}")
+        logging.info("Stop ID: %s", self.stop_id)
+        logging.info("Stop Name: %s", self.stop_name)
+        logging.info("Stop Latitude: %s", self.stop_latitude)
+        logging.info("Stop Longitude: %s", self.stop_longitude)
