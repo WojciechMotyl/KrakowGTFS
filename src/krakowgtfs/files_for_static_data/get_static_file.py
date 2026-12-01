@@ -1,9 +1,11 @@
 """Download static GTFS files and track their ETags in a CSV file."""
 
 import csv
+import logging
 from collections import deque
 from pathlib import Path
 from time import strftime
+from .. import config
 
 import requests
 
@@ -18,9 +20,13 @@ def check_file_update(url: str, etag: str) -> bool:
     Returns:
         True if the server returns a 200 status code; otherwise, False.
     """
-    headers = {"If-None-Match": etag}
-    response = requests.get(url, headers=headers)
-    return response.status_code == 200
+    headers = {"If-None-Match": etag, "User-Agent": "Mozilla/5.0"}
+    try:
+        with requests.get(url, headers=headers, stream=True, timeout=15) as response:
+            return response.status_code == 200
+    except requests.exceptions.RequestException as error:
+        logging.error("Network error during update check: %s", error)
+        return False
 
 
 def get_new_etag(url: str) -> str:
@@ -33,10 +39,10 @@ def get_new_etag(url: str) -> str:
         The ETag value, or an empty string if the request fails or has none.
     """
     try:
-        response = requests.get(url)
-        return response.headers.get("ETag", "")
+        with requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, stream=True, timeout=15) as response:
+            return response.headers.get("ETag", "")
     except requests.exceptions.RequestException as error:
-        print(f"Error occurred while fetching the ETag: {error}")
+        logging.error("Error occurred while fetching the ETag: %s", error)
         return ""
 
 
@@ -47,7 +53,7 @@ def create_path() -> Path:
         The path to the project's static data directory.
     """
     return (
-        Path(__file__).resolve().parent.parent.parent.parent / "static_data"
+        config.ROOT_DIR / "static_data"
     )
 
 
@@ -116,6 +122,15 @@ def get_file_id(file_path: Path) -> int:
         else:
             return -1
 
+def get_current_file_id(file_path: Path = config.STATIC_DATA_TABLE):
+    if not Path(file_path).exists():
+        return 1
+    with open(file_path, mode="r", encoding="utf-8", newline="") as csvfile:
+        reader = csv.DictReader(csvfile, delimiter=",")
+        last_row = deque(reader, maxlen=1)
+        if not last_row:
+            return 1
+        return int(last_row[0]["id"])
 
 def get_last_etag(file_path: Path) -> str:
     """Get the ETag from the most recent download-history entry.
@@ -171,7 +186,7 @@ def write_new_entry(
             )
         return True
     except (OSError, csv.Error) as error:
-        print(f"Error occurred while writing to the CSV file: {error}")
+        logging.error("Error occurred while writing to the CSV file: %s", error)
         return False
 
 
@@ -192,17 +207,17 @@ def get_file(url: str, file_name: str | Path, timeout: int = 15) -> bool:
         with requests.get(url, stream=True, timeout=timeout) as response:
             response.raise_for_status()
 
-        file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        with open(file_path, "wb") as f:
-            for chunk in response.iter_content(chunk_size=8192):
-                if chunk:
-                    f.write(chunk)
+            with open(file_path, "wb") as f:
+                for chunk in response.iter_content(chunk_size=8192):
+                    if chunk:
+                        f.write(chunk)
         return True
 
     except (requests.exceptions.RequestException, OSError) as error:
         file_path.unlink(missing_ok=True)
-        print(f"Error occurred while fetching the file: {error}")
+        logging.error("Error occurred while fetching the file: %s", error)
         return False
 
 
@@ -234,11 +249,12 @@ def all_in_one(url: str, file_name: str, file_with_data: str) -> bool:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     url = "https://gtfs.ztp.krakow.pl/GTFS_KRK_T.zip"
 
-    print("test")
+    logging.info("test")
 
     if all_in_one(url, "GTFS_KRK_T.zip", "file.csv"):
-        print("Plik zostal pomyslnie pobrany i zapisany.")
+        logging.info("The file was downloaded and saved successfully.")
     else:
-        print("Plik nie zostal pobrany")
+        logging.warning("The file was not downloaded.")

@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import logging
 from typing import Optional
 
 @dataclass
@@ -18,7 +19,7 @@ class Trip:
             self.direction_id = None
 
     def print_info(self):
-        print(f"Trip ID: {self.trip_id}")
-        print(f"Route ID: {self.route_id}")
-        print(f"Trip Headsign: {self.trip_headsign}")
-        print(f"Direction ID: {self.direction_id}")
+        logging.info("Trip ID: %s", self.trip_id)
+        logging.info("Route ID: %s", self.route_id)
+        logging.info("Trip Headsign: %s", self.trip_headsign)
+        logging.info("Direction ID: %s", self.direction_id)
