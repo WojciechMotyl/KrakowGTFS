@@ -1,0 +1,13 @@
+services:
+  krakow-gtfs:
+    build: .
+    container_name: krakow-gtfs-collector
+    restart: unless-stopped
+    volumes:
+      - ./database:/app/database
+      - ./static_data:/app/static_data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
