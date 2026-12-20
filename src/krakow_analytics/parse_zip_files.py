@@ -7,9 +7,9 @@ import polars as pl
 
 
 def read_file_from_zip(
-    zip_file: zf.ZipFile,
-    file_name: str,
-    parser_func: Callable[[BinaryIO], pl.DataFrame],
+        zip_file: zf.ZipFile,
+        file_name: str,
+        parser_func: Callable[[BinaryIO], pl.DataFrame],
 ) -> pl.DataFrame:
     """Read a file from a ZIP archive and pass it to a parser.
 
@@ -42,4 +42,3 @@ def parse_data_from_txt_file(file: BinaryIO) -> pl.DataFrame:
         No exceptions are raised for parsing errors.
     """
     return pl.read_csv(file, separator=",")
-
