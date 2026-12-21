@@ -17,5 +17,7 @@ format:
   html:
     code-fold: true
     toc: true
-    theme: cosmo
+    theme: 
+      light: zephyr
+      dark: darkly
     embed-resources: false
