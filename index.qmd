@@ -1,0 +1,7 @@
+---
+title: "Data Analysis Project"
+---
+
+This site presents an analysis of Krakow public transport real-time data.
+
+Use the **Analysis** tab to explore the existing [raw data audit notebook](notebooks/01_raw_audit.ipynb), or visit the **About** page to learn more about the project.

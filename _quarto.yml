@@ -1,0 +1,21 @@
+project:
+  type: website
+
+execute:
+  enabled: false
+
+website:
+  title: "Data Analysis Project"
+  navbar:
+    left:
+      - text: Analysis
+        href: notebooks/01_raw_audit.ipynb
+      - text: About
+        href: about.qmd
+
+format:
+  html:
+    code-fold: true
+    toc: true
+    theme: cosmo
+    embed-resources: false
