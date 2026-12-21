@@ -2,4 +2,7 @@
 .venv/
 data/
 notebooks/playground.ipynb
-.github/
+.quarto/
+_site/
+__pycache__/
+.ipynb_checkpoints/

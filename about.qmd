@@ -1,0 +1,19 @@
+---
+title: "About"
+---
+
+## Project background
+
+This project explores Krakow public transport data, including the quality and patterns of real-time vehicle-position records. The analysis is a starting point for understanding the data and identifying opportunities for further investigation.
+
+## Technology
+
+- Python for data analysis
+- Pandas for data manipulation
+- Quarto for publishing the analysis
+- GitHub Actions for automated deployment
+
+## Connect
+
+- LinkedIn: [Your LinkedIn profile](https://www.linkedin.com/in/your-profile/)
+- GitHub: [Your GitHub profile](https://github.com/your-username)
